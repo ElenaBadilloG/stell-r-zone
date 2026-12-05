@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Stell-R: explore music as a universe of 25,000+ artists connected by musical closeness.">
+<meta name="theme-color" content="#08080f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2308080f'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23A89FD4'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23A89FD4' stroke-opacity='.35' stroke-width='2'/%3E%3C/svg%3E">
+<title>Stell-R · Universe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bellota+Text:ital,wght@0,300;0,400;0,700;1,300;1,400;1,700&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet wonder, an observatory at night; few words, no hype
+   IDEA: a star chart of music: every point a real artist, every thread a real musical closeness
+   PICTURE: the full-bleed WebGL universe of the real Stell-R graph, then one artist's orbit of closest neighbours
+   COLOUR and TYPE: near-black ground, starlight tinted warm (acoustic) to cool (electric), Stell-R lavender #A89FD4 for "here"; Bellota Text + Plus Jakarta Sans (Stell-R house type)
+   LAYOUT: universe fills the screen; tagline and search bottom-left; focus panel right, bottom sheet on phones */
+:root{color-scheme:dark;--bg:#08080f;--ink:#E2E8F0;--dim:#95A5A6;--faint:rgba(168,159,212,.14);--gold:#A89FD4;--grad:linear-gradient(135deg,#A89FD4,#8B7FC7);--glass:rgba(13,12,24,.78)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:linear-gradient(135deg,#08080f 0%,#0d0c18 100%);color:var(--ink);overflow:hidden}
+body{font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
+.serif{font-family:"Bellota Text",sans-serif;font-weight:700}
+.grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#gl{pointer-events:none}
+#ov{touch-action:none;cursor:grab}
+#ov.dragging{cursor:grabbing}
+.fade{transition:opacity 1.6s ease,transform 1.6s ease}
+.gone{opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="ov" aria-label="Map of artists. Drag to move, scroll or pinch to zoom, click a star to visit it."></canvas>
+
+<style>
+#load{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--dim);font-size:13px;letter-spacing:.02em;text-align:center}
+#load b{display:block;font-weight:300;color:var(--ink);opacity:.7;font-size:15px;margin-bottom:4px}
+</style>
+<div id="load" class="fade"><div><b>Charting the universe</b><span id="lprog">&nbsp;</span></div></div>
+
+<style>
+#hero{position:fixed;left:max(5vw,20px);bottom:max(7vh,28px);width:min(520px,calc(100vw - 40px));z-index:3}
+#hero::before{content:'';position:absolute;inset:-40% -30% -30% -30%;background:radial-gradient(closest-side,rgba(8,8,15,.8),rgba(8,8,15,0));z-index:-1;pointer-events:none}
+#hero h1{font-size:clamp(32px,4.6vw,52px);line-height:1.12;letter-spacing:.01em;margin:0 0 26px;text-wrap:balance;text-shadow:0 0 40px var(--bg)}
+#hero h1 em{font-weight:400;padding-right:.1em}
+#hero .h1a,#hero .h1b{display:block}
+#hero .h1b{transition-delay:.7s}
+#hero .rest{transition-delay:1.4s}
+#today{background:none;border:0;padding:12px 0;color:var(--dim);font-size:15px;text-align:left}
+#today:hover span,#today:focus-visible span{color:var(--gold)}
+#today span{color:var(--ink);transition:color .3s}
+#hero .note{margin:10px 0 0;font-size:13px;color:var(--dim);max-width:56ch}
+</style>
+<style>
+#logo{position:fixed;top:max(4.5vh,22px);left:max(5vw,20px);right:auto;text-align:left;z-index:3;pointer-events:none;margin:0;
+  font-size:clamp(30px,4.4vw,58px);line-height:1;letter-spacing:.5em;text-shadow:none;transition-delay:.2s}
+#logo span{margin-right:-.5em;white-space:nowrap}
+#logo{white-space:nowrap}
+</style>
+<h1 id="logo" class="serif fade gone"><span class="grad">STELL-R</span></h1>
+<section id="hero" class="gone" aria-label="Welcome">
+  <h1 class="serif"><span class="h1a fade gone">Music is a universe.</span><em class="h1b grad fade gone">Go explore yours.</em></h1>
+  <div class="rest fade gone">
+    <div id="searchHome"></div>
+    <button id="today" type="button">or begin at today's star, <span id="todayName"></span> ↗</button>
+    <p class="note" id="hnote"></p>
+  </div>
+</section>
+
+<style>
+.search{position:relative;width:100%}
+body>#searchBox{display:none}
+.search input{width:100%;height:50px;padding:0 20px;border-radius:2rem;border:1px solid rgba(168,159,212,.3);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:16px;outline:none;transition:border-color .3s}
+.search input::placeholder{color:var(--dim)}
+.search input:focus{border-color:var(--gold)}
+.search ul{list-style:none;margin:6px 0 0;padding:6px;position:absolute;left:0;right:0;bottom:auto;top:100%;background:rgba(10,13,20,.96);border:1px solid var(--faint);border-radius:16px;z-index:9;max-height:340px;overflow:auto}
+#hero .search ul{top:auto;bottom:100%;margin:0 0 6px}
+.search li{padding:10px 12px;border-radius:10px;cursor:pointer;display:flex;justify-content:space-between;gap:12px}
+.search li small{color:var(--dim);font-size:13px;white-space:nowrap}
+.search li[aria-selected=true],.search li:hover{background:rgba(168,159,212,.1)}
+.search li.none{color:var(--dim);cursor:default;background:none}
+</style>
+<div id="searchBox" class="search" role="search">
+  <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Start from an artist you love" aria-label="Search for an artist" aria-controls="sugg" aria-expanded="false">
+  <ul id="sugg" role="listbox" hidden></ul>
+</div>
+
+<style>
+#top{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:18px;padding:14px max(3vw,14px);z-index:4;background:linear-gradient(var(--bg),rgba(8,8,15,0))}
+#top .mark{font-size:22px;letter-spacing:.3rem;white-space:nowrap;background:none;border:0;padding:0}
+
+#searchTop{width:min(360px,60vw)}
+#searchTop .search input{height:42px;font-size:16px}
+</style>
+<header id="top" class="fade gone">
+  <button class="mark serif" id="home" type="button" aria-label="Back to the whole universe"><span class="grad">STELL-R</span></button>
+  <div id="searchTop"></div>
+</header>
+
+<style>
+#panel{position:fixed;top:0;right:0;bottom:0;width:360px;padding:84px 28px 28px;background:linear-gradient(90deg,rgba(8,8,15,0),rgba(8,8,15,.86) 18%);z-index:3;overflow:auto;transform:translateX(30px)}
+#panel.gone{transform:translateX(30px)}
+#panel:not(.gone){transform:none}
+#panel .via{margin:0 0 6px;color:var(--dim);font-size:13px;min-height:1.2em}
+#panel .via button{background:none;border:0;padding:0;color:var(--gold);font-size:13px}
+#pname{font-size:clamp(28px,3vw,38px);line-height:1.15;margin:0 0 8px;text-wrap:balance;overflow-wrap:anywhere}
+#pdesc{margin:0;color:var(--dim);font-size:15px}
+#pmeta{margin:4px 0 18px;color:var(--dim);font-size:13px}
+#player{margin:0 0 18px}
+#player:empty{display:none}
+#player .card{background:rgba(8,8,15,.95);border:1px solid rgba(168,159,212,.3);border-radius:10px;padding:8px;box-shadow:0 4px 15px rgba(0,0,0,.3)}
+#player iframe{display:block;width:100%;height:152px;border:0;border-radius:8px}
+#player .wait{height:152px;border-radius:8px;background:linear-gradient(90deg,rgba(168,159,212,.05),rgba(168,159,212,.12),rgba(168,159,212,.05));background-size:200% 100%;animation:shimmer 1.4s linear infinite}
+@keyframes shimmer{to{background-position:-200% 0}}
+#player a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:2rem;border:1px solid rgba(168,159,212,.3);color:var(--gold);text-decoration:none;font-size:15px}
+#player a:hover{background:rgba(168,159,212,.12)}
+@media(max-width:859px){#player iframe,#player .wait{height:80px}}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:24px}
+.acts button{height:44px;padding:0 18px;border-radius:2rem;border:1px solid rgba(168,159,212,.3);background:rgba(168,159,212,.15);color:var(--gold);font-size:15px;transition:background .3s ease,box-shadow .3s ease}
+.acts button:hover{background:rgba(168,159,212,.25);box-shadow:0 4px 12px rgba(168,159,212,.3)}
+.acts .ghost{border-color:var(--faint);background:none;color:var(--dim)}
+#panel h2{font-size:13px;font-weight:400;color:var(--dim);margin:0 0 6px}
+.pl{list-style:none;margin:0;padding:0}
+#ptitle2{margin-top:22px}
+.pl small{display:block;color:var(--dim);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pdesc .sw{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 8px 1px 0;vertical-align:middle}
+.pl button{width:100%;display:grid;grid-template-columns:minmax(0,1fr) 64px;align-items:center;gap:12px;padding:8px 0;min-height:40px;background:none;border:0;border-bottom:1px solid rgba(226,232,240,.06);text-align:left;font-size:15px}
+.pl button:hover span,.pl button:focus-visible span{color:var(--gold)}
+.pl span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl i{display:block;height:2px;border-radius:1px;background:linear-gradient(90deg,#8B7FC7 0,#A89FD4 var(--w),rgba(226,232,240,.1) var(--w))}
+#more{margin-top:10px;background:none;border:0;padding:10px 0;color:var(--dim);font-size:13px}
+#more:hover{color:var(--ink)}
+#alone{color:var(--dim);font-size:15px;max-width:30ch}
+@media(max-width:859px){
+  #panel{top:auto;left:0;width:auto;height:44vh;padding:20px max(5vw,18px) 24px;background:linear-gradient(rgba(8,8,15,0),rgba(8,8,15,.9) 14%);transform:translateY(30px)}
+  #panel.gone{transform:translateY(30px)}
+  #pname{font-size:28px}
+  .acts{margin-bottom:16px}
+}
+</style>
+<aside id="panel" class="fade gone" aria-live="polite">
+  <p class="via" id="via"></p>
+  <h1 id="pname" class="serif"></h1>
+  <p id="pdesc"></p>
+  <p id="pmeta"></p>
+  <div id="player" aria-label="Listen"></div>
+  <div class="acts">
+    <button id="wander" type="button">Wander somewhere unexpected</button>
+    <button id="back" class="ghost" type="button">Whole universe</button>
+  </div>
+  <p id="alone" hidden>No charted connections yet. This star drifts alone in the outer halo.</p>
+  <h2 id="ptitle">Closest in sound</h2>
+  <ol id="plist" class="pl"></ol>
+  <button id="more" type="button" hidden></button>
+  <h2 id="ptitle2" hidden>Two steps away</h2>
+  <ol id="plist2" class="pl"></ol>
+</aside>
+
+<style>
+#trail{position:fixed;left:max(3vw,14px);bottom:18px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;max-width:calc(100vw - 420px);z-index:3;font-size:13px;color:var(--dim)}
+#trail button{background:none;border:0;padding:6px 2px;color:var(--dim);font-size:13px;max-width:18ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#trail button:hover{color:var(--ink)}
+#trail button.cur{color:var(--gold)}
+#legend{position:fixed;right:max(3vw,14px);bottom:18px;z-index:2;font-size:13px;color:var(--dim);text-align:right;line-height:1.6}
+#legend .sw{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 5px 1px 0;vertical-align:middle}
+#skip{position:fixed;right:max(3vw,14px);bottom:18px;z-index:5;background:none;border:0;color:var(--dim);font-size:13px;padding:12px}
+#skip:hover{color:var(--ink)}
+body.focus #legend{right:384px}
+@media(max-width:859px){body.hero #legend{display:none}#trail{display:none}body.focus #legend{display:none}#legend{font-size:13px}}
+[hidden]{display:none!important}
+#err{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--dim)}
+</style>
+<nav id="trail" class="fade gone" aria-label="Your path"></nav>
+<div id="legend" class="fade gone">
+  <div><span class="sw" style="background:#FBE3A0"></span>before 2000 &nbsp;<span class="sw" style="background:#F2A26C"></span>2000s &nbsp;<span class="sw" style="background:#D9739C"></span>2010s &nbsp;<span class="sw" style="background:#8E6BE0"></span>2020s</div>
+</div>
+<button id="skip" type="button" class="fade gone">Skip intro</button>
+<div id="err" hidden></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const glc=$('#gl'),ov=$('#ov'),ctx=ov.getContext('2d');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let seen=false;try{seen=localStorage.getItem('stellr-seen')==='1'}catch(e){}
+const show=(el,on)=>el.classList.toggle('gone',!on);
+const fmt=n=>n.toLocaleString('en-US');
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const sm=u=>u*u*(3-2*u);
+const E=u=>Math.pow(sm(clamp(u,0,1)),1.8);
+const Einv=y=>{const s=Math.pow(clamp(y,0,1),1/1.8);return .5-Math.sin(Math.asin(1-2*s)/3)};
+const easeIO=u=>u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+const easeO=u=>1-Math.pow(1-clamp(u,0,1),3);
+
+/* ---------- data ---------- */
+let N=0,names=[],X,Y,Z,DEG,OFF,NB,NW,TONE,YR,F,EDG,SEED=0,BIRTH,norm=null,ERA;
+// era = decade of avg_year (average review year), ordered warm to violet; validated for dark surface + colour-blind separation
+const ERA_COL=[[251,227,160],[242,162,108],[217,115,156],[142,107,224]],ERA_LAB=['before 2000','2000s','2010s','2020s'];
+const eraOf=y=>y<2000?0:y<2010?1:y<2020?2:3;
+const eraCol=(i,a)=>{const c=i<0?[168,159,212]:ERA_COL[ERA[i]];return`rgba(${c[0]},${c[1]},${c[2]},${a})`};
+let got={g:0,n:0};
+async function getJSON(url,key){
+  const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);
+  if(!r.body||!r.body.getReader){const t=await r.text();got[key]=t.length;prog();return JSON.parse(t)}
+  const rd=r.body.getReader(),parts=[];let n=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;got[key]=n;prog()}
+  const buf=new Uint8Array(n);let o=0;for(const p of parts){buf.set(p,o);o+=p.length}
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+function prog(){$('#lprog').textContent=((got.g+got.n)/1048576).toFixed(1)+' MB of about 3.4 MB'}
+
+function build(g,nm){
+  names=nm;N=g.n;X=new Float32Array(N);Y=new Float32Array(N);Z=new Float32Array(N);TONE=new Float32Array(N);
+  for(let i=0;i<N;i++){X[i]=g.x[i]/1e4;Y[i]=g.y[i]/1e4;Z[i]=g.z[i]/1e4;TONE[i]=g.tone[i]/100}
+  YR=g.yr;ERA=Uint8Array.from(YR,eraOf);F={en:g.en,ac:g.ac,da:g.da,va:g.va,ins:g.ins,sp:g.sp};EDG=g.e;
+  const M=EDG.length/3;DEG=new Int32Array(N);
+  for(let k=0;k<M;k++){DEG[EDG[3*k]]++;DEG[EDG[3*k+1]]++}
+  OFF=new Int32Array(N+1);for(let i=0;i<N;i++)OFF[i+1]=OFF[i]+DEG[i];
+  NB=new Int32Array(OFF[N]);NW=new Uint8Array(OFF[N]);const fill=OFF.slice(0,N);
+  for(let k=0;k<M;k++){const i=EDG[3*k],j=EDG[3*k+1],w=EDG[3*k+2];NB[fill[i]]=j;NW[fill[i]++]=w;NB[fill[j]]=i;NW[fill[j]++]=w}
+  const d=new Date(),key=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+  let h=2166136261;for(const ch of key){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)>>>0}
+  SEED=g.cand[h%g.cand.length];
+  return{M,h};
+}
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ---------- intro timing (births) ---------- */
+const T=11;let r0=.01,Rmax=1;
+function births(h){
+  const rnd=mulberry(h),sx=X[SEED],sy=Y[SEED],sz=Z[SEED],dS=new Float32Array(N);
+  for(let i=0;i<N;i++)dS[i]=Math.hypot(X[i]-sx,Y[i]-sy,Z[i]-sz);
+  const srt=Float32Array.from(dS).sort();r0=Math.max(srt[9],.002);Rmax=srt[Math.floor(N*.97)];
+  const L=Math.log(Rmax/r0);BIRTH=new Float32Array(N);
+  for(let i=0;i<N;i++){
+    let b;if(i===SEED)b=.15;
+    else if(dS[i]<=r0)b=.7+dS[i]/r0*2.4+rnd()*.4;
+    else b=T*Einv(Math.log(dS[i]/r0)/L)+rnd()*.9;
+    BIRTH[i]=Math.min(b,T+.3)}
+  const top=nbrs(SEED).slice(0,5);top.forEach((o,k)=>{BIRTH[o.j]=Math.min(BIRTH[o.j],1.8+k*.6)});
+}
+
+/* ---------- neighbourhoods ---------- */
+let markArr=null,stamp=0;
+function nbrs(i){
+  if(!markArr)markArr=new Int32Array(N);stamp++;
+  for(let a=OFF[i];a<OFF[i+1];a++)markArr[NB[a]]=stamp;
+  const out=[];
+  for(let a=OFF[i];a<OFF[i+1];a++){const j=NB[a];let sh=0;
+    for(let b=OFF[j];b<OFF[j+1];b++)if(markArr[NB[b]]===stamp)sh++;
+    const cos=sh/Math.sqrt(Math.max(1,DEG[i]*DEG[j]));
+    out.push({j,w:NW[a],sh,score:NW[a]+6*cos})}
+  out.sort((p,q)=>q.score-p.score||q.sh-p.sh);
+  const mx=out.length?out[0].score:1;out.forEach((o,k)=>{o.sn=mx>0?o.score/mx:0;o.rank=k});
+  return out;
+}
+const DESC=[['en','high-energy','hushed'],['ac','acoustic','electric'],['da','danceable',''],['va','bright','brooding'],['ins','instrumental',''],['sp','wordy','']];
+// when an artist has fewer than 40 direct neighbours, bring in the best-connected artists two steps away
+function second(i,list,need){
+  if(need<=0||!list.length)return[];
+  const near=new Set(list.map(o=>o.j));near.add(i);const acc=new Map();
+  for(const o of list)for(let e=OFF[o.j];e<OFF[o.j+1];e++){const k=NB[e];if(near.has(k))continue;
+    const v=(o.sn+.1)*(1+Math.log1p(NW[e])),c=acc.get(k);
+    if(!c)acc.set(k,{j:k,score:v,via:o.j,best:v,paths:1});else{c.score+=v;c.paths++;if(v>c.best){c.best=v;c.via=o.j}}}
+  const out=[...acc.values()].sort((a,b)=>b.score-a.score||b.paths-a.paths).slice(0,need);
+  const mx=out.length?out[0].score:1;out.forEach((o,k)=>{o.hop=2;o.n2=o.score/mx;o.sn=.1+.15*o.n2;o.rank=list.length+k});
+  return out;
+}
+function describe(i){
+  const c=[];for(const [k,hi,lo] of DESC){const p=F[k][i],x=Math.abs(p-50);const lab=p>50?hi:lo;if(lab&&x>=24)c.push([x,lab])}
+  c.sort((a,b)=>b[0]-a[0]);
+  return['avg. year '+YR[i],...c.slice(0,3).map(v=>v[1])].join(' · ');
+}
+
+/* ---------- WebGL ---------- */
+let gl,pN,pE,bN,bE,uN={},uE={},MED=0;
+function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+function prog_(vs,fs){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p}
+const VN=`attribute vec3 aP;attribute vec3 aK;attribute float aS,aB,aH,aL;
+uniform vec3 uEye,uRt,uUp,uFw;uniform vec2 uRes,uOff;uniform float uFoc,uFitD,uD,uRev,uTime,uDim,uPx,uVs;
+varying vec3 vC;varying float vA;
+void main(){vec3 v=aP-uEye;float z=dot(v,uFw);
+vec2 s=vec2(dot(v,uRt),dot(v,uUp))*uFoc/max(z,.001)+uOff;
+gl_Position=vec4(s*2.0/uRes,z>.002?0.:2.,1.);
+float a=smoothstep(aB,aB+1.8,uRev);float tw=.8+.2*sin(uTime*(.5+aH*.9)+aH*40.);
+float fog=clamp(1.-.5*(z-uD),.28,1.4)*smoothstep(uD*.04,uD*.3,z);
+vC=aK;vA=a*tw*uDim*aL*fog;
+gl_PointSize=aS*2.8*uPx*uVs*clamp(pow(uFitD/max(z,.001),.5),.3,3.4)*(.55+.45*a);}`;
+const FN=`precision mediump float;varying vec3 vC;varying float vA;
+void main(){vec2 q=(gl_PointCoord-.5)*2.;q.y=-q.y;float d=length(q);if(d>1.)discard;
+const float R=.38;vec3 col=vC*.09*exp(-d*d*3.4);
+if(d<R+.06){vec2 u=q/R;float z=sqrt(max(1.-dot(u,u),0.));vec3 n=vec3(u,z),L=normalize(vec3(-.5,.55,.68));
+float df=max(dot(n,L),0.),sp=pow(max(dot(reflect(-L,n),vec3(0.,0.,1.)),0.),20.);
+col+=(1.-smoothstep(R-.05,R+.05,d))*(vC*(.12+1.05*df)+vec3(sp*.7));}
+gl_FragColor=vec4(col*vA*.6,1.);}`;
+const VE=`attribute vec3 aP;attribute float aB,aA;
+uniform vec3 uEye,uRt,uUp,uFw;uniform vec2 uRes,uOff;uniform float uFoc,uD,uRev,uEA,uDim;varying float vA;
+void main(){vec3 v=aP-uEye;float z=dot(v,uFw);
+vec2 s=vec2(dot(v,uRt),dot(v,uUp))*uFoc/max(z,.001)+uOff;
+gl_Position=vec4(s*2.0/uRes,z>.002?0.:2.,1.);
+float fog=clamp(1.-.5*(z-uD),.25,1.4)*smoothstep(uD*.04,uD*.3,z);
+vA=aA*smoothstep(aB,aB+2.2,uRev)*uEA*uDim*fog;}`;
+const FE=`precision mediump float;varying float vA;void main(){gl_FragColor=vec4(vec3(.66,.62,.83)*vA,1.);}`;
+function initGL(M){
+  gl=glc.getContext('webgl',{antialias:true,premultipliedAlpha:false,alpha:false});
+  if(!gl)throw new Error('WebGL is not available in this browser.');
+  pN=prog_(VN,FN);pE=prog_(VE,FE);
+  const nd=new Float32Array(N*10);
+  for(let i=0;i<N;i++){const o=i*10,c=ERA_COL[ERA[i]];nd[o]=X[i];nd[o+1]=Y[i];nd[o+2]=Z[i];nd[o+3]=1+.62*Math.log(1+DEG[i]);nd[o+4]=c[0]/255;nd[o+5]=c[1]/255;nd[o+6]=c[2]/255;nd[o+7]=BIRTH[i];nd[o+8]=((i*2654435761)>>>0)/4294967296;nd[o+9]=DEG[i]?.42+.58*Math.min(DEG[i]/30,1):.32}
+  bN=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bN);gl.bufferData(gl.ARRAY_BUFFER,nd,gl.STATIC_DRAW);
+  const ed=new Float32Array(M*10);
+  for(let k=0;k<M;k++){const i=EDG[3*k],j=EDG[3*k+1],w=EDG[3*k+2];const len=Math.hypot(X[i]-X[j],Y[i]-Y[j],Z[i]-Z[j]);
+    const a=(.35+.65*Math.min(w/5,1))/(1+len*14),b=Math.max(BIRTH[i],BIRTH[j])+.3,o=k*10;
+    ed[o]=X[i];ed[o+1]=Y[i];ed[o+2]=Z[i];ed[o+3]=b;ed[o+4]=a;ed[o+5]=X[j];ed[o+6]=Y[j];ed[o+7]=Z[j];ed[o+8]=b;ed[o+9]=a}
+  bE=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bE);gl.bufferData(gl.ARRAY_BUFFER,ed,gl.STATIC_DRAW);MED=M*2;
+  for(const n of['uEye','uRt','uUp','uFw','uRes','uOff','uFoc','uFitD','uD','uRev','uTime','uDim','uPx','uVs'])uN[n]=gl.getUniformLocation(pN,n);
+  for(const n of['uEye','uRt','uUp','uFw','uRes','uOff','uFoc','uD','uRev','uEA','uDim'])uE[n]=gl.getUniformLocation(pE,n);
+}
+function attr(p,name,size,stride,off){const l=gl.getAttribLocation(p,name);if(l<0)return;gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,size,gl.FLOAT,false,stride*4,off*4)}
+function camUniforms(u,p){
+  gl.uniform3f(u.uEye,eye[0],eye[1],eye[2]);gl.uniform3f(u.uRt,cR[0],cR[1],cR[2]);gl.uniform3f(u.uUp,cU[0],cU[1],cU[2]);gl.uniform3f(u.uFw,cF[0],cF[1],cF[2]);
+  gl.uniform2f(u.uRes,glc.width,glc.height);gl.uniform2f(u.uOff,cam.ox*DPR,-cam.oy*DPR);gl.uniform1f(u.uFoc,focal*DPR);gl.uniform1f(u.uD,cam.d);
+}
+function drawGL(rev,time,dim,ea){
+  gl.viewport(0,0,glc.width,glc.height);gl.clearColor(.031,.031,.059,1);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+  gl.useProgram(pE);gl.bindBuffer(gl.ARRAY_BUFFER,bE);attr(pE,'aP',3,5,0);attr(pE,'aB',1,5,3);attr(pE,'aA',1,5,4);
+  camUniforms(uE);gl.uniform1f(uE.uRev,rev);gl.uniform1f(uE.uEA,ea);gl.uniform1f(uE.uDim,dim);
+  gl.drawArrays(gl.LINES,0,MED);
+  gl.useProgram(pN);gl.bindBuffer(gl.ARRAY_BUFFER,bN);
+  attr(pN,'aP',3,10,0);attr(pN,'aS',1,10,3);attr(pN,'aK',3,10,4);attr(pN,'aB',1,10,7);attr(pN,'aH',1,10,8);attr(pN,'aL',1,10,9);
+  camUniforms(uN);gl.uniform1f(uN.uFitD,fitPlain);gl.uniform1f(uN.uRev,rev);gl.uniform1f(uN.uTime,time);gl.uniform1f(uN.uDim,dim);gl.uniform1f(uN.uPx,DPR);gl.uniform1f(uN.uVs,clamp(Math.min(W,H)/820,.55,1));
+  gl.drawArrays(gl.POINTS,0,N);
+}
+
+/* ---------- camera: perspective, orbiting a target point ---------- */
+let W=0,H=0,DPR=1,focal=600,fitPlain=3,fitHero=3;const FOV=48*Math.PI/180,YAW0=.55;
+const cam={tx:0,ty:0,tz:0,d:3,yaw:YAW0,pitch:.32,ox:0,oy:0};let tw=null,lastInput=0;
+let eye=[0,0,3],cR=[1,0,0],cU=[0,1,0],cF=[0,0,-1];
+const wide=()=>W>=860;
+function camBasis(){
+  const cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch),b=[cp*Math.sin(cam.yaw),sp,cp*Math.cos(cam.yaw)];
+  eye=[cam.tx+b[0]*cam.d,cam.ty+b[1]*cam.d,cam.tz+b[2]*cam.d];cF=[-b[0],-b[1],-b[2]];
+  const rl=Math.hypot(cF[2],cF[0])||1;cR=[-cF[2]/rl,0,cF[0]/rl];
+  cU=[cR[1]*cF[2]-cR[2]*cF[1],cR[2]*cF[0]-cR[0]*cF[2],cR[0]*cF[1]-cR[1]*cF[0]];
+}
+function P3(x,y,z){
+  const vx=x-eye[0],vy=y-eye[1],vz=z-eye[2],d=vx*cF[0]+vy*cF[1]+vz*cF[2],k=focal/Math.max(d,.001);
+  return[W/2+cam.ox+(vx*cR[0]+vy*cR[1]+vz*cR[2])*k,H/2+cam.oy-(vx*cU[0]+vy*cU[1]+vz*cU[2])*k,d];
+}
+const P=i=>P3(X[i],Y[i],Z[i]);
+const heroOff=()=>wide()?[W*.16,H*.06]:[0,-H*.1];
+function resize(){
+  W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);
+  for(const c of[glc,ov]){c.width=Math.round(W*DPR);c.height=Math.round(H*DPR)}
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  const hv=FOV/2;focal=(H/2)/Math.tan(hv);
+  const fit=eff=>1.13/Math.sin(Math.atan(Math.tan(hv)*eff/H));
+  fitPlain=fit(Math.min(W,H)*.98);fitHero=fit(wide()?Math.min(W*.64,H*.8):Math.min(W,H*.5));
+  if(mode==='focus'&&focus)aimFocus(focus.i,0);
+}
+function orbitFrame(){
+  if(wide())return{ox:(W-360)/2,oy:H/2+18,R:Math.min(W-360,H-80)*.4};
+  const top=64,bot=H*.44;return{ox:W/2,oy:top+(H-top-bot)/2,R:Math.min(W,H-top-bot)*.42};
+}
+function tweenTo(b,dur){tw={a:{...cam},b:{...cam,...b},t0:performance.now(),d:dur*1000}}
+function stepTween(now){
+  if(!tw)return;const u=clamp((now-tw.t0)/tw.d,0,1),e=easeIO(u),a=tw.a,b=tw.b;
+  const travel=Math.hypot(b.tx-a.tx,b.ty-a.ty,b.tz-a.tz),lift=Math.min(1,travel/Math.max(a.d,b.d)*.6);
+  for(const k of['tx','ty','tz','pitch','ox','oy'])cam[k]=a[k]+(b[k]-a[k])*e;
+  let dy=b.yaw-a.yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));cam.yaw=a.yaw+dy*e;
+  // pull back a little on long flights, like a camera rising to travel
+  cam.d=Math.exp(Math.log(a.d)+(Math.log(b.d)-Math.log(a.d))*e+lift*Math.sin(Math.PI*e));
+  if(u>=1){Object.assign(cam,b);tw=null}
+}
+function zoomAt(x,y,f){
+  tw=null;lastInput=performance.now();camBasis();
+  const dx=(x-W/2-cam.ox)*cam.d/focal,dy=-(y-H/2-cam.oy)*cam.d/focal;
+  const q=[cam.tx+cR[0]*dx+cU[0]*dy,cam.ty+cR[1]*dx+cU[1]*dy,cam.tz+cR[2]*dx+cU[2]*dy];
+  const nd=clamp(cam.d/f,fitPlain*.02,fitPlain*2.2),z=cam.d/nd;
+  cam.tx=q[0]+(cam.tx-q[0])/z;cam.ty=q[1]+(cam.ty-q[1])/z;cam.tz=q[2]+(cam.tz-q[2])/z;cam.d=nd;
+}
+function rotate(dx,dy){tw=null;lastInput=performance.now();cam.yaw-=dx*.0055;cam.pitch=clamp(cam.pitch+dy*.0055,-1.45,1.45)}
+function pan(dx,dy){
+  tw=null;lastInput=performance.now();camBasis();const k=cam.d/focal;
+  for(let a=0;a<3;a++){const key=['tx','ty','tz'][a];cam[key]+=-cR[a]*dx*k+cU[a]*dy*k}
+}
+
+/* ---------- picking: nearest star on screen ---------- */
+function hitStar(sx,sy,px){
+  let best=-1,bs=-1,bd=px*px;
+  for(let i=0;i<N;i++){if(BIRTH[i]>rev)continue;
+    const vx=X[i]-eye[0],vy=Y[i]-eye[1],vz=Z[i]-eye[2],z=vx*cF[0]+vy*cF[1]+vz*cF[2];if(z<cam.d*.06)continue;
+    const k=focal/z,x=W/2+cam.ox+(vx*cR[0]+vy*cR[1]+vz*cR[2])*k,y=H/2+cam.oy-(vx*cU[0]+vy*cU[1]+vz*cU[2])*k,d=(x-sx)**2+(y-sy)**2;
+    if(d<bd*.2&&DEG[i]>bs){bs=DEG[i];best=i}else if(d<bd&&bs<0){bd=d;best=i}}
+  return best;
+}
+
+/* ---------- state ---------- */
+const FREEZE=(()=>{const v=new URLSearchParams(location.search).get('t');return v==null?null:+v})();
+let mode='load',introT0=0,introOff=0,rev=0,dim=1,dimT=1,ea=.1,heroOn=false,focus=null,old=null,hover=-1,hoverOrb=-1,trail=[],showAll=false,started=false;
+
+function startIntro(){
+  mode='intro';introOff=reduce?T+2:(seen?T*.5:0);introT0=performance.now();
+  show($('#load'),false);if(!reduce)setTimeout(()=>show($('#skip'),mode==='intro'),1200);
+}
+function introCam(t){
+  const u=clamp(t/T,0,1),e=E(u),hv=FOV/2;
+  const d0=r0*1.8/Math.tan(hv),d=Math.exp(Math.log(d0)+(Math.log(fitHero)-Math.log(d0))*e);
+  const mm=sm(clamp((d-d0)/(fitHero-d0),0,1)),[hx,hy]=heroOff();
+  cam.d=d;cam.tx=X[SEED]*(1-mm);cam.ty=Y[SEED]*(1-mm);cam.tz=Z[SEED]*(1-mm);cam.ox=hx*mm;cam.oy=hy*mm;
+  // the universe turns as it is revealed, so depth reads through parallax
+  cam.yaw=YAW0-1.1+1.1*sm(u);cam.pitch=.5-.18*sm(u);
+  ea=.5+(.045-.5)*e;
+}
+function skip(){if(mode!=='intro')return;introOff=T+2-(performance.now()-introT0)/1000}
+function endIntro(){
+  mode='universe';show($('#skip'),false);show($('#legend'),true);
+  try{localStorage.setItem('stellr-seen','1')}catch(e){}
+}
+function showHero(){
+  heroOn=true;document.body.classList.add('hero');show($('#hero'),true);show($('#logo'),true);$('#searchHome').appendChild($('#searchBox'));
+  show($('.h1a'),true);show($('.h1b'),true);show($('.rest'),true);
+}
+function leaveHero(){
+  if(!heroOn)return;heroOn=false;document.body.classList.remove('hero');show($('#hero'),false);show($('#logo'),false);$('#searchTop').appendChild($('#searchBox'));show($('#top'),true);
+}
+
+function aimFocus(i,dur){
+  const f=orbitFrame(),d=clamp(focus&&focus.i===i&&focus.dA&&!tw?focus.dA:cam.d,fitPlain/40,fitPlain/5);if(focus&&focus.i===i)focus.dA=d;
+  const b={tx:X[i],ty:Y[i],tz:Z[i],d,ox:f.ox-W/2,oy:f.oy-H/2};
+  if(dur>0)tweenTo(b,dur);else{tw=null;Object.assign(cam,b)}
+}
+function layoutOrbit(fc){
+  const f=orbitFrame(),list=fc.list,sec=fc.sec||[],n=Math.min(100,list.length),nIn=Math.min(12,n),nMid=Math.min(30,n-nIn);
+  // up to 100 neighbours on three nested shells around the artist, in 3D:
+  // closest 12, next 30, then the rest; second-degree artists, when used, take the outer shell.
+  // Each keeps its real direction from the artist, nudged apart so none overlap.
+  const Rw=f.R*(fc.dA||cam.d)/focal;fc.Rw=Rw;
+  const shells=sec.length?[[list.slice(0,nIn),.22,.16],[list.slice(nIn,n),.5,.14],[sec,.76,.24]]
+    :[[list.slice(0,nIn),.22,.16],[list.slice(nIn,nIn+nMid),.5,.14],[list.slice(nIn+nMid,n),.76,.24]];
+  const rnd=mulberry(fc.i+1),fx=X[fc.i],fy=Y[fc.i],fz=Z[fc.i];
+  for(const [members,base,span] of shells){
+    const m=members.length;if(!m)continue;
+    const orig=members.map(o=>{let v=[X[o.j]-fx,Y[o.j]-fy,Z[o.j]-fz],l=Math.hypot(...v);
+      if(l<1e-6){v=[rnd()-.5,rnd()-.5,rnd()-.5];l=Math.hypot(...v)}return v.map(c=>c/l)});
+    const dir=orig.map(v=>v.slice()),c=.09/m;
+    for(let it=0;it<60;it++)for(let a=0;a<m;a++){
+      const g=[(orig[a][0]-dir[a][0])*.05,(orig[a][1]-dir[a][1])*.05,(orig[a][2]-dir[a][2])*.05];
+      for(let b=0;b<m;b++){if(a===b)continue;const d0=dir[a][0]-dir[b][0],d1=dir[a][1]-dir[b][1],d2=dir[a][2]-dir[b][2],l2=d0*d0+d1*d1+d2*d2+1e-3;g[0]+=d0/l2*c;g[1]+=d1/l2*c;g[2]+=d2/l2*c}
+      const v=[dir[a][0]+g[0],dir[a][1]+g[1],dir[a][2]+g[2]],l=Math.hypot(...v);dir[a]=v.map(q=>q/l)}
+    members.forEach((o,k)=>{const r=Rw*(base+span*(1-(o.hop===2?o.n2:o.sn)));o.wp=[fx+dir[k][0]*r,fy+dir[k][1]*r,fz+dir[k][2]*r]});
+  }
+  fc.shells=shells.filter(s=>s[0].length).map(s=>s[1]+s[2]/2);
+  fc.shown=list.slice(0,n).concat(sec);
+  // every connection among the neighbours on show, not just the spokes
+  const at=new Map(fc.shown.map((o,k)=>[o.j,k]));fc.links=[];let mw=1;
+  fc.shown.forEach((o,a)=>{for(let e=OFF[o.j];e<OFF[o.j+1];e++){const b=at.get(NB[e]);if(b!==undefined&&b>a){fc.links.push([a,b,NW[e]]);if(NW[e]>mw)mw=NW[e]}}});
+  const lm=Math.log1p(mw);for(const l of fc.links)l[3]=Math.log1p(l[2])/lm;
+}
+function setFocus(i,via){
+  leaveHero();if(mode==='intro')endIntro();
+  if(focus)old={...focus,t0:performance.now()};
+  const list=DEG[i]?nbrs(i):[];
+  focus={i,list,sec:second(i,list,40-list.length),t0:performance.now(),via};aimFocus(i,1.7);layoutOrbit(focus);
+  mode='focus';dimT=.2;document.body.classList.add('focus');
+  if(!trail.length||trail[trail.length-1]!==i)trail.push(i);
+  showAll=false;renderPanel();renderTrail();show($('#panel'),true);
+}
+function toUniverse(){
+  if(mode!=='focus')return;old=focus?{...focus,t0:performance.now()}:null;focus=null;mode='universe';dimT=1;
+  document.body.classList.remove('focus');show($('#panel'),false);tweenTo({tx:0,ty:0,tz:0,d:fitPlain,ox:0,oy:0},1.8);
+}
+function wander(){
+  if(!focus||!focus.list.length)return;
+  const L=focus.list.slice(0,14),tot=L.reduce((s,o)=>s+o.sn+.15,0);let r=Math.random()*tot,via=L[0];
+  for(const o of L){r-=o.sn+.15;if(r<=0){via=o;break}}
+  const here=new Set([focus.i,...focus.list.map(o=>o.j)]),seenSet=new Set(trail);
+  const c=[];for(let a=OFF[via.j];a<OFF[via.j+1];a++){const j=NB[a];if(!here.has(j)&&!seenSet.has(j))c.push([j,NW[a]+1])}
+  if(!c.length){setFocus(via.j,{from:focus.i});return}
+  const t=c.reduce((s,v)=>s+v[1],0);let q=Math.random()*t,pick=c[0][0];for(const [j,w] of c){q-=w;if(q<=0){pick=j;break}}
+  setFocus(pick,{bridge:via.j});
+}
+
+/* ---------- panel & trail ---------- */
+/* ---------- Spotify player ----------
+   On stell-r.com this asks the site's own /get-artist-preview/ endpoint for the
+   artist's Spotify ID (the same lookup the network page uses) and embeds Spotify's
+   artist player. Anywhere else, or if no match comes back, it shows a link instead. */
+const ON_SITE=/(^|\.)stell-r\.com$/.test(location.hostname)||/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&location.port!=='8765';
+const spIds=new Map();let spFor=-1;
+function csrf(){const el=document.querySelector('[name=csrfmiddlewaretoken]');if(el)return el.value;const m=document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);return m?decodeURIComponent(m[1]):''}
+function spLink(i){
+  const box=$('#player');box.textContent='';const a=document.createElement('a');
+  a.href='https://open.spotify.com/search/'+encodeURIComponent(names[i])+'/artists';a.target='_blank';a.rel='noopener';
+  a.textContent='Listen to '+names[i]+' on Spotify ↗';box.append(a);
+}
+function spEmbed(i,id){
+  const box=$('#player');box.textContent='';const c=document.createElement('div');c.className='card';
+  const f=document.createElement('iframe');f.title=names[i]+' on Spotify';f.loading='lazy';
+  f.allow='autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+  f.src='https://open.spotify.com/embed/artist/'+encodeURIComponent(id)+'?utm_source=generator&theme=0&autoplay=1';
+  c.append(f);box.append(c);
+}
+function loadPlayer(i){
+  spFor=i;if(!ON_SITE){spLink(i);return}
+  if(spIds.has(i)){const id=spIds.get(i);id?spEmbed(i,id):spLink(i);return}
+  const box=$('#player');box.textContent='';const c=document.createElement('div');c.className='card';c.innerHTML='<div class="wait"></div>';box.append(c);
+  const fd=new FormData();fd.append('artist_name',names[i]);
+  fetch('/get-artist-preview/',{method:'POST',body:fd,credentials:'same-origin',headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrf()}})
+    .then(r=>r.json()).then(d=>{const id=d&&d.success&&d.artist_id?String(d.artist_id):'';spIds.set(i,id);if(spFor===i)id?spEmbed(i,id):spLink(i)})
+    .catch(()=>{if(spFor===i)spLink(i)});
+}
+function renderPanel(){
+  const fc=focus,i=fc.i;if(spFor!==i)loadPlayer(i);$('#pname').textContent=names[i];$('#pdesc').textContent=describe(i);
+  const nl=(fc.links||[]).length;$('#pdesc').prepend(Object.assign(document.createElement('span'),{className:'sw',title:ERA_LAB[ERA[i]],style:'background:'+eraCol(i,1)}));$('#pmeta').textContent=DEG[i]?fmt(DEG[i])+(DEG[i]===1?' connection':' connections')+(fc.shown.length>1?' · '+fmt(nl)+(nl===1?' link':' links')+' among the '+fc.shown.length+' in orbit':''):'';
+  const via=$('#via');via.textContent='';
+  if(fc.via&&fc.via.bridge!=null){via.append('Two steps away, through ');const b=document.createElement('button');b.type='button';b.textContent=names[fc.via.bridge];b.onclick=()=>setFocus(fc.via.bridge);via.append(b)}
+  else if(i===SEED&&trail.length<=1)via.textContent="Today's star";
+  $('#alone').hidden=!!DEG[i];$('#ptitle').hidden=!DEG[i];$('#wander').hidden=!DEG[i];
+  const ol=$('#plist');ol.textContent='';
+  const lim=showAll?fc.list.length:Math.min(36,fc.list.length);
+  for(const o of fc.list.slice(0,lim)){
+    const li=document.createElement('li'),b=document.createElement('button');b.type='button';
+    const s=document.createElement('span');s.textContent=names[o.j];const bar=document.createElement('i');bar.style.setProperty('--w',Math.round(o.sn*100)+'%');
+    b.append(s,bar);b.title=names[o.j]+' · '+describe(o.j);b.onclick=()=>setFocus(o.j);
+    b.onmouseenter=()=>{hoverOrb=o.j};b.onmouseleave=()=>{hoverOrb=-1};li.append(b);ol.append(li)}
+  const o2=$('#plist2');o2.textContent='';$('#ptitle2').hidden=!fc.sec.length;
+  for(const o of fc.sec){
+    const li=document.createElement('li'),b=document.createElement('button');b.type='button';
+    const d=document.createElement('div'),s=document.createElement('span'),v=document.createElement('small');s.textContent=names[o.j];v.textContent='via '+names[o.via]+(o.paths>1?' and '+(o.paths-1)+' more':'');d.append(s,v);
+    const bar=document.createElement('i');bar.style.setProperty('--w',Math.round(o.n2*100)+'%');
+    b.append(d,bar);b.title=names[o.j]+' · '+describe(o.j);b.onclick=()=>setFocus(o.j,{bridge:o.via});
+    b.onmouseenter=()=>{hoverOrb=o.j};b.onmouseleave=()=>{hoverOrb=-1};li.append(b);o2.append(li)}
+  const more=$('#more');more.hidden=fc.list.length<=36;more.textContent=showAll?'Show fewer':'Show all '+fmt(fc.list.length)+' connections';
+  $('#panel').scrollTop=0;
+}
+function renderTrail(){
+  const t=$('#trail');t.textContent='';const tail=trail.slice(-7);
+  if(trail.length>7){t.append('… ')}
+  tail.forEach((i,k)=>{if(k)t.append('›');const b=document.createElement('button');b.type='button';b.textContent=names[i];if(focus&&i===focus.i)b.className='cur';b.onclick=()=>setFocus(i);t.append(b)});
+  show(t,trail.length>1);
+}
+
+/* ---------- overlay drawing ---------- */
+const mixc=(c,t,f)=>c.map((v,k)=>Math.round(v+(t[k]-v)*f));
+const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
+function glow(x,y,r,t,a){
+  const c=t<0?[168,159,212]:ERA_COL[ERA[t]],W=[255,255,255],K=[6,6,14];
+  const g=ctx.createRadialGradient(x,y,r*.7,x,y,r*3.4);g.addColorStop(0,rgba(c,.26*a));g.addColorStop(1,rgba(c,0));
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r*3.4,0,7);ctx.fill();
+  // lit sphere: highlight up-left, body colour, terminator falling into shadow, faint rim light
+  const s=ctx.createRadialGradient(x-r*.4,y-r*.45,r*.04,x-r*.12,y-r*.14,r*1.12);
+  s.addColorStop(0,rgba(mixc(c,W,.85),a));s.addColorStop(.18,rgba(mixc(c,W,.35),a));s.addColorStop(.55,rgba(c,a));
+  s.addColorStop(.88,rgba(mixc(c,K,.62),a));s.addColorStop(1,rgba(mixc(c,K,.4),a));
+  ctx.fillStyle=s;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+}
+function label(txt,x,y,align,size,col){ctx.font=`${size}px "Plus Jakarta Sans", system-ui, sans-serif`;ctx.textAlign=align;ctx.fillStyle=col;ctx.shadowColor='#08080f';ctx.shadowBlur=6;ctx.fillText(txt,x,y);ctx.shadowBlur=0}
+function drawSystem(fc,now,fade){
+  const [cx,cy,cz]=P(fc.i),age=(now-fc.t0)/1000,ring=easeO(age/1.4)*fade,fx=X[fc.i],fy=Y[fc.i],fz=Z[fc.i];
+  // faint silhouettes of the three shells
+  ctx.strokeStyle=`rgba(226,232,240,${.045*ring})`;ctx.lineWidth=1;
+  for(const r of fc.shells||[]){ctx.beginPath();ctx.arc(cx,cy,r*fc.Rw*focal/cz*ring,0,7);ctx.stroke()}
+  fc.pts=[];const boxes=[],pos=[];
+  fc.shown.forEach((o,n)=>{
+    const k=easeO((age-.35-o.rank*.011)/1.2)*fade;if(k<=0)return;
+    // fly from the artist's real place in the universe to its shell position
+    const w=[X[o.j]+(o.wp[0]-X[o.j])*k,Y[o.j]+(o.wp[1]-Y[o.j])*k,Z[o.j]+(o.wp[2]-Z[o.j])*k];
+    const [x,y,z]=P3(w[0],w[1],w[2]);if(z<cam.d*.05)return;
+    const df=clamp(cz/z,.55,1.8);
+    const p={o,x,y,z,w,k,df,fa:clamp(.3+.7*(df-.55)/.45,.3,1)};pos[n]=p;fc.pts.push(p);
+  });
+  const hv=fc.shown.findIndex(o=>o.j===hoverOrb);
+  // threads between neighbours, bowed gently outward in 3D
+  for(const [a,b,w,s] of fc.links||[]){
+    const A=pos[a],B=pos[b];if(!A||!B)continue;
+    const on=hv>=0&&(a===hv||b===hv),k=Math.min(A.k,B.k)*Math.min(A.fa,B.fa)*(hv>=0&&!on?.35:1);
+    const m=[(A.w[0]+B.w[0])/2,(A.w[1]+B.w[1])/2,(A.w[2]+B.w[2])/2],[qx,qy]=P3(fx+(m[0]-fx)*1.18,fy+(m[1]-fy)*1.18,fz+(m[2]-fz)*1.18);
+    ctx.strokeStyle=on?`rgba(168,159,212,${.75*k})`:`rgba(226,232,240,${(.06+.26*s)*k})`;ctx.lineWidth=on?1.2:.45+.9*s;
+    ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.quadraticCurveTo(qx,qy,B.x,B.y);ctx.stroke();
+  }
+  for(const p of fc.pts){
+    const hl=hoverOrb===p.o.j;if(p.o.hop===2)continue;
+    ctx.strokeStyle=`rgba(168,159,212,${(hl?.7:.06+.34*p.o.sn)*p.k*p.fa*(hv>=0&&!hl?.6:1)})`;ctx.lineWidth=hl?1.4:(.5+1.3*p.o.sn)*Math.min(p.df,1.3);
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(p.x,p.y);ctx.stroke();
+  }
+  // spheres back to front, the artist itself at its own depth
+  const pulse=.5+.5*Math.sin(now/600);let star=false;
+  const drawStar=()=>{star=true;ctx.strokeStyle=`rgba(168,159,212,${(.25+.2*pulse)*fade})`;ctx.lineWidth=1;ctx.beginPath();ctx.arc(cx,cy,15+3*pulse,0,7);ctx.stroke();glow(cx,cy,8,fc.i,fade)};
+  for(const p of [...fc.pts].sort((a,b)=>b.z-a.z)){
+    if(!star&&p.z<cz)drawStar();
+    const hl=hoverOrb===p.o.j;
+    if(p.o.hop===2){p.r=(3.6+(hl?1.5:0))*p.df;glow(p.x,p.y,p.r,p.o.j,.28*p.k*p.fa);ctx.strokeStyle=eraCol(p.o.j,.9*p.k*p.fa);ctx.lineWidth=1.1;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.stroke()}
+    else{p.r=((p.o.rank<42?2.8:2.1)+4*p.o.sn+(hl?1.5:0))*p.df;glow(p.x,p.y,p.r,p.o.j,(p.o.rank<42?1:.7)*p.k*p.fa)}
+  }
+  if(!star)drawStar();
+  // labels: hovered first, then closest in sound, front before back; skip collisions
+  ctx.font='13px "Plus Jakarta Sans", system-ui, sans-serif';
+  boxes.push([cx-18,cy-18,36,36]);for(const p of fc.pts){const r=p.r||4;boxes.push([p.x-r,p.y-r,2*r,2*r])}
+  const order=[...fc.pts].sort((a,b)=>(b.o.j===hoverOrb)-(a.o.j===hoverOrb)||(b.df>.85)-(a.df>.85)||b.o.sn-a.o.sn);
+  for(const p of order){
+    const hl=p.o.j===hoverOrb;if(p.k<.85||(p.df<.8&&!hl))continue;
+    const nm=names[p.o.j],w=ctx.measureText(nm).width,vx=p.x-cx,vy=p.y-cy,vl=Math.hypot(vx,vy)||1,c=vx/vl,s=vy/vl;
+    const pr=p.r||4;let al='center',lx=p.x,ly=p.y+(s>0?pr+15:-(pr+6));if(c>.35){al='left';lx=p.x+pr+6;ly=p.y+4}else if(c<-.35){al='right';lx=p.x-pr-6;ly=p.y+4}
+    const bx=al==='left'?lx:al==='right'?lx-w:lx-w/2,b=[bx-3,ly-12,w+6,17];
+    if(bx<4||bx+w>(wide()?W-370:W-4)||ly<70||ly>H-8)continue;
+    const hit=boxes.some(q=>b[0]<q[0]+q[2]&&b[0]+b[2]>q[0]&&b[1]<q[1]+q[3]&&b[1]+b[3]>q[1]);
+    if(hit&&!hl)continue;boxes.push(b);p.box=b;
+    label(nm,lx,ly,al,13,hl?'#A89FD4':`rgba(226,232,240,${(.5+.45*p.o.sn)*fade*Math.min(1,p.fa+.15)})`);
+  }
+}
+function drawOverlay(now){
+  ctx.clearRect(0,0,W,H);
+  if(old){const fa=1-clamp((now-old.t0)/450,0,1);if(fa<=0)old=null;else drawSystem(old,now,fa)}
+  if(focus)drawSystem(focus,now,1);
+  if(mode==='universe'||(mode==='intro'&&rev>T-1.5)){
+    const [x,y,z]=P(SEED),a=(z<cam.d*.06?0:1)*mode==='intro'?clamp((rev-(T-1.5))/1.5,0,1):1,pulse=.5+.5*Math.sin(now/700);
+    ctx.strokeStyle=`rgba(168,159,212,${(.35+.35*pulse)*a})`;ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,11+4*pulse,0,7);ctx.stroke();
+    glow(x,y,4.5,-1,a);
+    if(!heroOn||W>700)label("Today's star · "+names[SEED],x+18,y+4,'left',13,`rgba(168,159,212,${.85*a})`);
+  }
+  if(hover>=0&&mode!=='intro'&&!(focus&&hover===focus.i)){
+    const [x,y]=P(hover);ctx.strokeStyle='rgba(226,232,240,.6)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,7,0,7);ctx.stroke();
+    label(names[hover],x+12,y-8,'left',14,'#E2E8F0');
+  }
+}
+
+/* ---------- loop ---------- */
+let last=performance.now();
+function frame(now){
+  const time=now/1000,dt=Math.min(.05,(now-(frame.t||now))/1000);frame.t=now;stepTween(now);
+  if(mode==='intro'){
+    rev=FREEZE!=null?FREEZE:(now-introT0)/1000+introOff;introCam(rev);
+    if(rev>=T-.4&&!heroOn&&!focus)showHero();
+    if(rev>=T+1&&FREEZE==null)endIntro();
+  }else if(mode!=='load'){rev=T+5;ea=.045}
+  if(FREEZE!=null&&mode==='intro'){rev=FREEZE;introCam(rev);if(rev>=T-.4&&!heroOn)showHero()}
+  if((mode==='universe'||mode==='focus')&&!tw&&!reduce&&now-lastInput>3500&&!ptr.size&&hoverOrb<0)cam.yaw+=dt*(mode==='focus'?.05:.04);
+  camBasis();
+  dim+=(dimT-dim)*Math.min(1,(now-last)/300);last=now;
+  if(mode!=='load'){const boost=mode==='intro'?1+1.6*(1-E(rev/T)):1;drawGL(rev,time,dim*boost,ea);drawOverlay(now)}
+  requestAnimationFrame(frame);
+}
+
+/* ---------- input ---------- */
+const ptr=new Map();let moved=0,pinch0=0,mid0=[0,0],panMode=false;
+ov.addEventListener('contextmenu',e=>e.preventDefault());
+ov.addEventListener('pointerdown',e=>{
+  if(mode==='intro'){skip();return}
+  ov.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;tw=null;lastInput=performance.now();
+  panMode=e.button===2||e.shiftKey||e.ctrlKey||e.metaKey;
+  if(ptr.size===2){const [a,b]=[...ptr.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y);mid0=[(a.x+b.x)/2,(a.y+b.y)/2]}
+});
+ov.addEventListener('pointermove',e=>{
+  const p=ptr.get(e.pointerId);
+  if(!p){if(mode!=='intro'&&e.pointerType==='mouse'){const o=orbHit(e.clientX,e.clientY);hoverOrb=o?o.o.j:-1;hover=o?-1:hitStar(e.clientX,e.clientY,10);ov.style.cursor=(o||hover>=0)?'pointer':''}return}
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+  if(ptr.size===1&&moved>4){ov.classList.add('dragging');if(panMode)pan(dx,dy);else rotate(dx,dy)}
+  else if(ptr.size===2){const [a,b]=[...ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;if(pinch0>0){zoomAt(mx,my,d/pinch0);pan((mx-mid0[0])*1,(my-mid0[1])*1)}pinch0=d;mid0=[mx,my];moved+=10}
+});
+const up=e=>{
+  if(!ptr.has(e.pointerId))return;ptr.delete(e.pointerId);ov.classList.remove('dragging');
+  if(moved<6&&ptr.size===0)clickAt(e.clientX,e.clientY,e.pointerType==='mouse'?10:20);
+};
+ov.addEventListener('pointerup',up);ov.addEventListener('pointercancel',e=>{ptr.delete(e.pointerId)});
+ov.addEventListener('wheel',e=>{e.preventDefault();if(mode==='intro'){skip();return}zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0016))},{passive:false});
+function orbHit(x,y){
+  if(!focus||!focus.pts)return null;let best=null,bd=22*22;
+  for(const p of focus.pts){const d=(p.x-x)**2+(p.y-y)**2;if(d<bd){bd=d;best=p}
+    if(p.box&&x>=p.box[0]&&x<=p.box[0]+p.box[2]&&y>=p.box[1]&&y<=p.box[1]+p.box[3])return p}
+  return best;
+}
+function clickAt(x,y,r){
+  const o=orbHit(x,y);if(o){setFocus(o.o.j,o.o.hop===2?{bridge:o.o.via}:undefined);return}
+  const i=hitStar(x,y,r);if(i>=0)setFocus(i);
+}
+addEventListener('keydown',e=>{
+  if(mode==='intro'&&e.key!=='Tab'){skip();return}
+  if(e.key==='Escape'&&document.activeElement!==$('#q'))toUniverse();
+});
+addEventListener('resize',()=>{resize();if(focus){layoutOrbit(focus)}else if(mode==='universe'&&!tw){const [hx,hy]=heroOn?heroOff():[0,0];Object.assign(cam,{tx:0,ty:0,tz:0,d:heroOn?fitHero:fitPlain,ox:hx,oy:hy})}});
+$('#skip').onclick=skip;$('#today').onclick=()=>setFocus(SEED);$('#back').onclick=toUniverse;$('#home').onclick=toUniverse;$('#wander').onclick=wander;
+$('#more').onclick=()=>{showAll=!showAll;renderPanel()};
+
+/* ---------- search ---------- */
+const q=$('#q'),sg=$('#sugg');let res=[],sel=0;
+const nz=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+function find(s){
+  if(!norm)norm=names.map(nz);s=nz(s.trim());if(!s)return[];
+  const a=[],b=[],c=[];
+  for(let i=0;i<N;i++){const n=norm[i],k=n.indexOf(s);if(k<0)continue;if(k===0)a.push(i);else if(n[k-1]===' ')b.push(i);else c.push(i)}
+  const by=(p,q)=>DEG[q]-DEG[p];return[...a.sort(by),...b.sort(by),...c.sort(by)].slice(0,8);
+}
+function renderSugg(){
+  sg.textContent='';q.setAttribute('aria-expanded',res.length||q.value.trim()?'true':'false');
+  if(!q.value.trim()){sg.hidden=true;return}
+  sg.hidden=false;
+  if(!res.length){const li=document.createElement('li');li.className='none';li.textContent='Not charted yet';sg.append(li);return}
+  res.forEach((i,k)=>{const li=document.createElement('li');li.setAttribute('role','option');li.setAttribute('aria-selected',k===sel);
+    const s=document.createElement('span');s.textContent=names[i];const sm_=document.createElement('small');sm_.textContent='c. '+YR[i];
+    li.append(s,sm_);li.onpointerdown=ev=>{ev.preventDefault();pick(i)};sg.append(li)});
+}
+function pick(i){q.value='';res=[];renderSugg();q.blur();setFocus(i)}
+q.addEventListener('input',()=>{res=N?find(q.value):[];sel=0;renderSugg()});
+q.addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'){sel=Math.min(sel+1,res.length-1);renderSugg();e.preventDefault()}
+  else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);renderSugg();e.preventDefault()}
+  else if(e.key==='Enter'&&res.length){pick(res[sel])}
+  else if(e.key==='Escape'){q.value='';res=[];renderSugg()}
+});
+q.addEventListener('blur',()=>setTimeout(()=>{sg.hidden=true},150));
+
+/* ---------- boot ---------- */
+(async()=>{
+  try{
+    resize();
+    const [g,nm]=await Promise.all([getJSON('graph.json','g'),getJSON('names.json','n')]);
+    const {M,h}=build(g,nm);births(h);initGL(M);
+    $('#todayName').textContent=names[SEED];
+    $('#hnote').textContent='Last update: '+fmt(N)+' artists. '+fmt(M)+' connections between them.';
+    startIntro();requestAnimationFrame(frame);
+  }catch(err){show($('#load'),false);const e=$('#err');e.hidden=false;e.textContent='The universe could not load: '+err.message}
+})();
+}
+</script>
+</body>
+</html>
