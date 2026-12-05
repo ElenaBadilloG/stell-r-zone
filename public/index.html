@@ -659,7 +659,7 @@ function drawOverlay(now){
     const [x,y,z]=P(SEED),a=(z<cam.d*.06?0:1)*mode==='intro'?clamp((rev-(T-1.5))/1.5,0,1):1,pulse=.5+.5*Math.sin(now/700);
     ctx.strokeStyle=`rgba(168,159,212,${(.35+.35*pulse)*a})`;ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,11+4*pulse,0,7);ctx.stroke();
     glow(x,y,4.5,-1,a);
-    if(!heroOn||W>700)label("Today's star · "+names[SEED],x+18,y+4,'left',13,`rgba(168,159,212,${.85*a})`);
+    if(!heroOn||W>700)label("· "+names[SEED],x+18,y+4,'left',13,`rgba(168,159,212,${.85*a})`);
   }
   if(hover>=0&&mode!=='intro'&&!(focus&&hover===focus.i)){
     const [x,y]=P(hover);ctx.strokeStyle='rgba(226,232,240,.6)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,7,0,7);ctx.stroke();
