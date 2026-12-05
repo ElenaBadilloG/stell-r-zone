@@ -632,7 +632,7 @@ function drawSystem(fc,now,fade){
   for(const p of [...fc.pts].sort((a,b)=>b.z-a.z)){
     if(!star&&p.z<cz)drawStar();
     const hl=hoverOrb===p.o.j;
-    if(p.o.hop===2){p.r=(3.6+(hl?1.5:0))*p.df;glow(p.x,p.y,p.r,p.o.j,.28*p.k*p.fa);ctx.strokeStyle=eraCol(p.o.j,.9*p.k*p.fa);ctx.lineWidth=1.1;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.stroke()}
+    if(p.o.hop===2){p.r=(2.4+2.2*(p.o.n2||0)+(hl?1.5:0))*p.df;glow(p.x,p.y,p.r,p.o.j,.75*p.k*p.fa)}
     else{p.r=((p.o.rank<42?2.8:2.1)+4*p.o.sn+(hl?1.5:0))*p.df;glow(p.x,p.y,p.r,p.o.j,(p.o.rank<42?1:.7)*p.k*p.fa)}
   }
   if(!star)drawStar();
