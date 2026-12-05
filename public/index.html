@@ -98,6 +98,17 @@ body>#searchBox{display:none}
 #searchTop{width:min(360px,60vw)}
 #searchTop .search input{height:42px;font-size:16px}
 </style>
+<style>
+#site{position:fixed;top:max(3vh,14px);right:max(3vw,16px);z-index:6;display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 4px;
+  font-size:14px;letter-spacing:.01em;text-decoration:none;color:var(--dim);transition:opacity 1.6s ease}
+#site b{font-weight:400;color:var(--gold);transition:color .3s}
+#site i{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--gold);opacity:.55;font-style:normal;transition:opacity .3s,transform .3s}
+#site:hover b,#site:focus-visible b{color:var(--ink)}
+#site:hover i,#site:focus-visible i{opacity:1;transform:scale(1.4)}
+#site.gone{opacity:0;pointer-events:none}
+@media(max-width:600px){#site{top:calc(max(4.5vh,22px) + 38px);left:max(5vw,20px);right:auto;font-size:13px;padding:0}body:not(.hero) #site{opacity:0;pointer-events:none}}
+</style>
+<a id="site" class="gone" href="https://stell-r.com" target="_blank" rel="noopener">Learn more <i></i><b>stell-r.com ↗</b></a>
 <header id="top" class="fade gone">
   <button class="mark serif" id="home" type="button" aria-label="Back to the whole universe"><span class="grad">STELL-R</span></button>
   <div id="searchTop"></div>
@@ -429,7 +440,7 @@ function endIntro(){
   try{localStorage.setItem('stellr-seen','1')}catch(e){}
 }
 function showHero(){
-  heroOn=true;document.body.classList.add('hero');show($('#hero'),true);show($('#logo'),true);$('#searchHome').appendChild($('#searchBox'));
+  heroOn=true;document.body.classList.add('hero');show($('#hero'),true);show($('#site'),true);show($('#logo'),true);$('#searchHome').appendChild($('#searchBox'));
   show($('.h1a'),true);show($('.h1b'),true);show($('.rest'),true);
 }
 function leaveHero(){
