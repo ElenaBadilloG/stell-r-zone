@@ -44,6 +44,14 @@ It takes about two minutes. The layout is random-seeded, so each rebuild gives a
 
 ## Spotify player
 
-The artist panel shows Spotify's player for the artist you're visiting. The page looks the artist up live: it gets a client-credentials token, searches Spotify's artists, and picks the match with the same rule as `best_spotify_artist_match()` on the Stell-R site. Credentials are in `public/spotify-config.js`, which is served publicly with the site.
+The artist panel shows Spotify's player for the artist you're visiting, embedded from the artist's Spotify ID in `public/spotify.json`. The IDs are looked up ahead of time from your machine, because browsers currently can't call Spotify's Web API directly and the site shouldn't carry credentials anyway.
 
-Optional: `pipeline/spotify_ids.py` looks up every artist's ID ahead of time and writes `public/spotify.json`. When that file exists the page uses its IDs directly and skips the live lookup.
+```sh
+# .env in the repo root (git ignores it):
+#   SPOTIFY_CLIENT_ID=...
+#   SPOTIFY_CLIENT_SECRET=...
+python3 pipeline/spotify_ids.py
+git add public/spotify.json pipeline/spotify_cache.json && git commit -m "Spotify IDs" && git push
+```
+
+It looks up the most-connected artists first and saves `public/spotify.json` every 15 seconds, so you can stop it (Ctrl-C), push, and rerun later to continue. Matching follows `best_spotify_artist_match()` from the Stell-R site. After a data rebuild, rerun it and only new artists are looked up. Artists Spotify doesn't match get a "Listen on Spotify" link instead.

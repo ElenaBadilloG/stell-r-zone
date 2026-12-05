@@ -22,12 +22,17 @@ Progress is saved to pipeline/spotify_cache.json as it goes, so you can stop
 with Ctrl-C and rerun to resume. After a data rebuild, rerun it: only new
 artists are looked up. Uses only the Python standard library.
 """
-import base64, difflib, json, os, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, difflib, json, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAMES = os.path.join(ROOT, "public", "names.json")
+GRAPH = os.path.join(ROOT, "public", "graph.json")
 OUT = os.path.join(ROOT, "public", "spotify.json")
 CACHE = os.path.join(ROOT, "pipeline", "spotify_cache.json")
+ACCOUNTS = os.environ.get("SPOTIFY_ACCOUNTS_URL", "https://accounts.spotify.com")
+API = os.environ.get("SPOTIFY_API_URL", "https://api.spotify.com")
+WORKERS = int(os.environ.get("SPOTIFY_WORKERS", "4"))
 
 
 def load_env():
@@ -63,16 +68,26 @@ def best_match(query, items):
     return best if score >= 70 else None
 
 
+class LongPause(Exception):
+    """Spotify asked for a long wait (its daily limit): save and stop instead of sleeping."""
+
+
 class Spotify:
     def __init__(self, cid, sec):
         self.auth = base64.b64encode(f"{cid}:{sec}".encode()).decode()
         self.token, self.expires = None, 0
+        self.lock = threading.Lock()
+        self.pause_until = 0
 
     def _token(self):
+        with self.lock:
+            return self._token_locked()
+
+    def _token_locked(self):
         if self.token and time.time() < self.expires - 60:
             return self.token
         req = urllib.request.Request(
-            "https://accounts.spotify.com/api/token",
+            ACCOUNTS + "/api/token",
             data=b"grant_type=client_credentials",
             headers={"Authorization": f"Basic {self.auth}", "Content-Type": "application/x-www-form-urlencoded"})
         try:
@@ -83,15 +98,21 @@ class Spotify:
         return self.token
 
     def search_artist(self, name):
-        url = "https://api.spotify.com/v1/search?" + urllib.parse.urlencode({"q": name, "type": "artist", "limit": 5})
+        url = API + "/v1/search?" + urllib.parse.urlencode({"q": name, "type": "artist", "limit": 5})
         for attempt in range(8):
+            wait = self.pause_until - time.time()
+            if wait > 0:
+                time.sleep(wait)
             req = urllib.request.Request(url, headers={"Authorization": f"Bearer {self._token()}"})
             try:
                 return json.load(urllib.request.urlopen(req, timeout=30)).get("artists", {}).get("items", [])
             except urllib.error.HTTPError as e:
                 if e.code == 429:
                     wait = int(e.headers.get("Retry-After", "5")) + 1
-                    print(f"  rate limited, waiting {wait}s", flush=True)
+                    if wait > 300:
+                        raise LongPause(wait)
+                    self.pause_until = max(self.pause_until, time.time() + wait)
+                    print(f"  rate limited, all workers pausing {wait}s", flush=True)
                     time.sleep(wait)
                 elif e.code == 401:
                     self.token = None
@@ -108,34 +129,59 @@ def main():
     cid, sec = load_env()
     names = json.load(open(NAMES, encoding="utf-8"))
     cache = json.load(open(CACHE, encoding="utf-8")) if os.path.exists(CACHE) else {}
-    todo = [n for n in names if n not in cache]
-    print(f"{len(names)} artists, {len(names) - len(todo)} already looked up, {len(todo)} to go", flush=True)
-    sp, t0, last_save = Spotify(cid, sec), time.time(), time.time()
+    # most-connected artists first, so a partial run already covers the ones people visit most
+    deg = [0] * len(names)
+    if os.path.exists(GRAPH):
+        e = json.load(open(GRAPH))["e"]
+        for k in range(0, len(e), 3):
+            deg[e[k]] += 1
+            deg[e[k + 1]] += 1
+    order = sorted(range(len(names)), key=lambda i: -deg[i])
+    todo = [names[i] for i in order if names[i] not in cache]
+    print(f"{len(names)} artists, {len(names) - len(todo)} already looked up, {len(todo)} to go ({WORKERS} at a time)", flush=True)
+    sp, t0, done, lock = Spotify(cid, sec), time.time(), 0, threading.Lock()
+    sp._token()  # fail fast on bad credentials
 
     def save():
+        with lock:
+            snap = dict(cache)
         tmp = CACHE + ".tmp"
-        json.dump(cache, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        json.dump(snap, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
         os.replace(tmp, CACHE)
+        ids = [snap.get(n, "") for n in names]
+        tmp = OUT + ".tmp"
+        json.dump(ids, open(tmp, "w"), separators=(",", ":"))
+        os.replace(tmp, OUT)
+        return sum(1 for i in ids if i)
 
+    def work(name):
+        m = best_match(name, sp.search_artist(name))
+        return name, (m["id"] if m else "")
+
+    last = time.time()
+    pool = ThreadPoolExecutor(max_workers=WORKERS)
     try:
-        for k, name in enumerate(todo, 1):
-            m = best_match(name, sp.search_artist(name))
-            cache[name] = m["id"] if m else ""
-            if time.time() - last_save > 20:
-                save()
-                last_save = time.time()
-            if k % 250 == 0 or k == len(todo):
-                rate = k / (time.time() - t0)
-                print(f"  {k}/{len(todo)}  ({rate:.1f}/s, about {(len(todo) - k) / rate / 60:.0f} min left)", flush=True)
+        futs = [pool.submit(work, n) for n in todo]
+        for f in as_completed(futs):
+            name, sid = f.result()
+            with lock:
+                cache[name] = sid
+            done += 1
+            if time.time() - last > 15:
+                found = save()
+                last = time.time()
+                rate = done / (time.time() - t0)
+                print(f"  {done}/{len(todo)} looked up, {found} with a player so far ({rate:.1f}/s, about {(len(todo) - done) / max(rate, .01) / 60:.0f} min left)", flush=True)
     except KeyboardInterrupt:
         print("\nStopped; progress saved. Run again to resume.")
+        pool.shutdown(wait=False, cancel_futures=True)
+    except LongPause as e:
+        hours = e.args[0] / 3600
+        print(f"\nSpotify's rate limit asks to wait {hours:.0f} h before more lookups. Progress saved; run again after that.")
+        pool.shutdown(wait=False, cancel_futures=True)
     finally:
-        save()
-
-    ids = [cache.get(n, "") for n in names]
-    json.dump(ids, open(OUT, "w"), separators=(",", ":"))
-    found = sum(1 for i in ids if i)
-    print(f"wrote public/spotify.json: {found} of {len(names)} artists have a Spotify ID")
+        found = save()
+    print(f"public/spotify.json: {found} of {len(names)} artists have a Spotify player. Commit and push to publish.")
 
 
 if __name__ == "__main__":
