@@ -114,6 +114,7 @@ body>#searchBox{display:none}
 #pmeta{margin:4px 0 18px;color:var(--dim);font-size:13px}
 #player{margin:0 0 18px}
 #player:empty{display:none}
+#player .sptap{width:100%;min-height:52px;border-radius:10px;border:1px solid rgba(168,159,212,.3);background:rgba(8,8,15,.95);color:var(--gold);font-size:15px;text-align:left;padding:0 16px}
 #player .card{background:rgba(8,8,15,.95);border:1px solid rgba(168,159,212,.3);border-radius:10px;padding:8px;box-shadow:0 4px 15px rgba(0,0,0,.3)}
 #player iframe{display:block;width:100%;height:152px;border:0;border-radius:8px}
 #player .wait{height:152px;border-radius:8px;background:linear-gradient(90deg,rgba(168,159,212,.05),rgba(168,159,212,.12),rgba(168,159,212,.05));background-size:200% 100%;animation:shimmer 1.4s linear infinite}
@@ -213,7 +214,7 @@ async function getJSON(url,key){
   const buf=new Uint8Array(n);let o=0;for(const p of parts){buf.set(p,o);o+=p.length}
   return JSON.parse(new TextDecoder().decode(buf));
 }
-function prog(){$('#lprog').textContent=((got.g+got.n)/1048576).toFixed(1)+' MB of about 3.4 MB'}
+function prog(){}
 
 function build(g,nm){
   names=nm;N=g.n;X=new Float32Array(N);Y=new Float32Array(N);Z=new Float32Array(N);TONE=new Float32Array(N);
@@ -307,7 +308,9 @@ gl_Position=vec4(s*2.0/uRes,z>.002?0.:2.,1.);
 float fog=clamp(1.-.5*(z-uD),.25,1.4)*smoothstep(uD*.04,uD*.3,z);
 vA=aA*smoothstep(aB,aB+2.2,uRev)*uEA*uDim*fog;}`;
 const FE=`precision mediump float;varying float vA;void main(){gl_FragColor=vec4(vec3(.66,.62,.83)*vA,1.);}`;
-function initGL(M){
+const LITE=matchMedia('(pointer: coarse)').matches||Math.min(screen.width,screen.height)<700;
+let MSAVED=0,glLost=false;
+function initGL(M){MSAVED=M;
   gl=glc.getContext('webgl',{antialias:true,premultipliedAlpha:false,alpha:false});
   if(!gl)throw new Error('WebGL is not available in this browser.');
   pN=prog_(VN,FN);pE=prog_(VE,FE);
@@ -328,11 +331,12 @@ function camUniforms(u,p){
   gl.uniform2f(u.uRes,glc.width,glc.height);gl.uniform2f(u.uOff,cam.ox*DPR,-cam.oy*DPR);gl.uniform1f(u.uFoc,focal*DPR);gl.uniform1f(u.uD,cam.d);
 }
 function drawGL(rev,time,dim,ea){
+  if(glLost||gl.isContextLost())return;
   gl.viewport(0,0,glc.width,glc.height);gl.clearColor(.031,.031,.059,1);gl.clear(gl.COLOR_BUFFER_BIT);
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
   gl.useProgram(pE);gl.bindBuffer(gl.ARRAY_BUFFER,bE);attr(pE,'aP',3,5,0);attr(pE,'aB',1,5,3);attr(pE,'aA',1,5,4);
   camUniforms(uE);gl.uniform1f(uE.uRev,rev);gl.uniform1f(uE.uEA,ea);gl.uniform1f(uE.uDim,dim);
-  gl.drawArrays(gl.LINES,0,MED);
+  if(!(LITE&&dim<.5))gl.drawArrays(gl.LINES,0,MED);
   gl.useProgram(pN);gl.bindBuffer(gl.ARRAY_BUFFER,bN);
   attr(pN,'aP',3,10,0);attr(pN,'aS',1,10,3);attr(pN,'aK',3,10,4);attr(pN,'aB',1,10,7);attr(pN,'aH',1,10,8);attr(pN,'aL',1,10,9);
   camUniforms(uN);gl.uniform1f(uN.uFitD,fitPlain);gl.uniform1f(uN.uRev,rev);gl.uniform1f(uN.uTime,time);gl.uniform1f(uN.uDim,dim);gl.uniform1f(uN.uPx,DPR);gl.uniform1f(uN.uVs,clamp(Math.min(W,H)/820,.55,1));
@@ -357,7 +361,7 @@ function P3(x,y,z){
 const P=i=>P3(X[i],Y[i],Z[i]);
 const heroOff=()=>wide()?[W*.16,H*.06]:[0,-H*.1];
 function resize(){
-  W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);
+  W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,LITE?1.5:2);
   for(const c of[glc,ov]){c.width=Math.round(W*DPR);c.height=Math.round(H*DPR)}
   ctx.setTransform(DPR,0,0,DPR,0,0);
   const hv=FOV/2;focal=(H/2)/Math.tan(hv);
@@ -438,7 +442,7 @@ function aimFocus(i,dur){
   if(dur>0)tweenTo(b,dur);else{tw=null;Object.assign(cam,b)}
 }
 function layoutOrbit(fc){
-  const f=orbitFrame(),list=fc.list,sec=fc.sec||[],n=Math.min(100,list.length),nIn=Math.min(12,n),nMid=Math.min(30,n-nIn);
+  const f=orbitFrame(),list=fc.list,sec=fc.sec||[],n=Math.min(LITE?60:100,list.length),nIn=Math.min(12,n),nMid=Math.min(30,n-nIn);
   // up to 100 neighbours on three nested shells around the artist, in 3D:
   // closest 12, next 30, then the rest; second-degree artists, when used, take the outer shell.
   // Each keeps its real direction from the artist, nudged apart so none overlap.
@@ -529,11 +533,19 @@ function spLink(i){
   a.textContent='Listen to '+names[i]+' on Spotify ↗';box.append(a);
 }
 function spEmbed(i,id){
-  const box=$('#player');box.textContent='';const c=document.createElement('div');c.className='card';
-  const f=document.createElement('iframe');f.title=names[i]+' on Spotify';f.loading='lazy';
-  f.allow='autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-  f.src='https://open.spotify.com/embed/artist/'+encodeURIComponent(id)+'?utm_source=generator&theme=0&autoplay=1';
-  c.append(f);box.append(c);
+  if(LITE&&spTap!==i){
+    const box=$('#player');box.textContent='';const b=document.createElement('button');b.type='button';b.className='sptap';
+    b.textContent='▶  Play '+names[i]+' on Spotify';b.onclick=()=>{spTap=i;spEmbedNow(i,id)};box.append(b);return;
+  }
+  spEmbedNow(i,id);
+}
+let spTap=-1;
+function spEmbedNow(i,id){
+  const box=$('#player'),src='https://open.spotify.com/embed/artist/'+encodeURIComponent(id)+'?utm_source=generator&theme=0&autoplay=1';
+  let f=box.querySelector('iframe');
+  if(!f){box.textContent='';const c=document.createElement('div');c.className='card';f=document.createElement('iframe');
+    f.allow='autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';c.append(f);box.append(c)}
+  f.title=names[i]+' on Spotify';if(f.src!==src)f.src=src;
 }
 function loadPlayer(i){
   spFor=i;
@@ -587,15 +599,22 @@ function renderTrail(){
 /* ---------- overlay drawing ---------- */
 const mixc=(c,t,f)=>c.map((v,k)=>Math.round(v+(t[k]-v)*f));
 const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
-function glow(x,y,r,t,a){
-  const c=t<0?[168,159,212]:ERA_COL[ERA[t]],W=[255,255,255],K=[6,6,14];
-  const g=ctx.createRadialGradient(x,y,r*.7,x,y,r*3.4);g.addColorStop(0,rgba(c,.26*a));g.addColorStop(1,rgba(c,0));
-  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r*3.4,0,7);ctx.fill();
+const SPR={},SPR_R=20,SPR_H=3.4;
+function sprite(c){
+  const key=c.join(',');if(SPR[key])return SPR[key];
+  const R=SPR_R,S=Math.ceil(R*SPR_H*2),cv=document.createElement('canvas');cv.width=cv.height=S;const g2=cv.getContext('2d'),x=S/2,y=S/2,W=[255,255,255],K=[6,6,14];
+  const g=g2.createRadialGradient(x,y,R*.7,x,y,R*SPR_H);g.addColorStop(0,rgba(c,.26));g.addColorStop(1,rgba(c,0));
+  g2.fillStyle=g;g2.beginPath();g2.arc(x,y,R*SPR_H,0,7);g2.fill();
   // lit sphere: highlight up-left, body colour, terminator falling into shadow, faint rim light
-  const s=ctx.createRadialGradient(x-r*.4,y-r*.45,r*.04,x-r*.12,y-r*.14,r*1.12);
-  s.addColorStop(0,rgba(mixc(c,W,.85),a));s.addColorStop(.18,rgba(mixc(c,W,.35),a));s.addColorStop(.55,rgba(c,a));
-  s.addColorStop(.88,rgba(mixc(c,K,.62),a));s.addColorStop(1,rgba(mixc(c,K,.4),a));
-  ctx.fillStyle=s;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+  const s=g2.createRadialGradient(x-R*.4,y-R*.45,R*.04,x-R*.12,y-R*.14,R*1.12);
+  s.addColorStop(0,rgba(mixc(c,W,.85),1));s.addColorStop(.18,rgba(mixc(c,W,.35),1));s.addColorStop(.55,rgba(c,1));
+  s.addColorStop(.88,rgba(mixc(c,K,.62),1));s.addColorStop(1,rgba(mixc(c,K,.4),1));
+  g2.fillStyle=s;g2.beginPath();g2.arc(x,y,R,0,7);g2.fill();
+  return SPR[key]=cv;
+}
+function glow(x,y,r,t,a){
+  if(a<=0||r<=0)return;const c=t<0?[168,159,212]:ERA_COL[ERA[t]],h=r*SPR_H;
+  ctx.globalAlpha=Math.min(1,a);ctx.drawImage(sprite(c),x-h,y-h,2*h,2*h);ctx.globalAlpha=1;
 }
 function label(txt,x,y,align,size,col){ctx.font=`${size}px "Plus Jakarta Sans", system-ui, sans-serif`;ctx.textAlign=align;ctx.fillStyle=col;ctx.shadowColor='#08080f';ctx.shadowBlur=6;ctx.fillText(txt,x,y);ctx.shadowBlur=0}
 function drawSystem(fc,now,fade){
@@ -670,6 +689,7 @@ function drawOverlay(now){
 /* ---------- loop ---------- */
 let last=performance.now();
 function frame(now){
+  if(LITE&&(frame.skip=!frame.skip)){requestAnimationFrame(frame);return}
   const time=now/1000,dt=Math.min(.05,(now-(frame.t||now))/1000);frame.t=now;stepTween(now);
   if(mode==='intro'){
     rev=FREEZE!=null?FREEZE:(now-introT0)/1000+introOff;introCam(rev);
@@ -758,6 +778,8 @@ q.addEventListener('blur',()=>setTimeout(()=>{sg.hidden=true},150));
     resize();
     const [g,nm]=await Promise.all([getJSON('graph.json','g'),getJSON('names.json','n')]);
     const {M,h}=build(g,nm);births(h);initGL(M);
+    glc.addEventListener('webglcontextlost',e=>{e.preventDefault();glLost=true});
+    glc.addEventListener('webglcontextrestored',()=>{try{initGL(MSAVED);glLost=false}catch(err){console.warn('[Stell-R] could not restore 3D view',err)}});
     $('#todayName').textContent=names[SEED];
     $('#hnote').textContent='Last update: '+fmt(N)+' artists. '+fmt(M)+' connections between them.';
     startIntro();requestAnimationFrame(frame);
