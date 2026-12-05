@@ -44,4 +44,6 @@ It takes about two minutes. The layout is random-seeded, so each rebuild gives a
 
 ## Spotify player
 
-On `stell-r.com` (or a local Django server) the artist panel asks the site's `/get-artist-preview/` endpoint for the artist's Spotify ID and embeds Spotify's player. On any other domain, including the hosts above, it shows a "Listen on Spotify" link instead, because the ID lookup needs Spotify credentials kept on a server.
+The artist panel shows Spotify's player for the artist you're visiting. The page looks the artist up live: it gets a client-credentials token, searches Spotify's artists, and picks the match with the same rule as `best_spotify_artist_match()` on the Stell-R site. Credentials are in `public/spotify-config.js`, which is served publicly with the site.
+
+Optional: `pipeline/spotify_ids.py` looks up every artist's ID ahead of time and writes `public/spotify.json`. When that file exists the page uses its IDs directly and skips the live lookup.

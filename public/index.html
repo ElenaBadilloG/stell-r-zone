@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#08080f">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2308080f'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23A89FD4'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23A89FD4' stroke-opacity='.35' stroke-width='2'/%3E%3C/svg%3E">
 <title>Stell-R · Universe</title>
+<script src="spotify-config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bellota+Text:ital,wght@0,300;0,400;0,700;1,300;1,400;1,700&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
@@ -490,9 +491,36 @@ function wander(){
 
 /* ---------- panel & trail ---------- */
 /* ---------- Spotify player ----------
-   On stell-r.com this asks the site's own /get-artist-preview/ endpoint for the
-   artist's Spotify ID (the same lookup the network page uses) and embeds Spotify's
-   artist player. Anywhere else, or if no match comes back, it shows a link instead. */
+   Spotify artist IDs come from spotify.json (built once by pipeline/spotify_ids.py,
+   aligned with names.json), so no credentials are needed in the browser. Without
+   that file, on stell-r.com the site's own /get-artist-preview/ endpoint is asked
+   instead; failing both, the slot shows a link to Spotify. */
+let SPID=null;
+const spReady=fetch('spotify.json').then(r=>r.ok?r.json():null).then(a=>{if(Array.isArray(a))SPID=a}).catch(()=>{});
+// Live lookup in the browser, like the site's /get-artist-preview/ endpoint:
+// client-credentials token, artist search, then the same matching rule as
+// best_spotify_artist_match(). Credentials come from spotify-config.js.
+const SPC=window.STELLR_SPOTIFY||null;let spTok='',spExp=0;
+async function spToken(){
+  if(spTok&&Date.now()<spExp-60000)return spTok;
+  const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Authorization:'Basic '+btoa(SPC.clientId+':'+SPC.clientSecret)},body:'grant_type=client_credentials'});
+  if(!r.ok)throw new Error('token '+r.status);const d=await r.json();spTok=d.access_token;spExp=Date.now()+(d.expires_in||3600)*1000;return spTok;
+}
+function simil(a,b){ // 0-100, like fuzz.ratio (2 x longest common subsequence / total length)
+  if(!a.length&&!b.length)return 100;const m=b.length,prev=new Array(m+1).fill(0),cur=new Array(m+1).fill(0);
+  for(let i=1;i<=a.length;i++){for(let j=1;j<=m;j++)cur[j]=a[i-1]===b[j-1]?prev[j-1]+1:Math.max(prev[j],cur[j-1]);for(let j=0;j<=m;j++)prev[j]=cur[j]}
+  return Math.round(200*prev[m]/(a.length+m));
+}
+function spBest(q,items){
+  if(!items.length)return null;q=q.toLowerCase();
+  if(simil(q,items[0].name.toLowerCase())>=30)return items[0];
+  let best=null,sc=0;for(const it of items){const v=simil(q,it.name.toLowerCase());if(v>sc){best=it;sc=v}}return sc>=70?best:null;
+}
+async function spLookup(name){
+  let r=await fetch('https://api.spotify.com/v1/search?'+new URLSearchParams({q:name,type:'artist',limit:5}),{headers:{Authorization:'Bearer '+await spToken()}});
+  if(r.status===401){spTok='';r=await fetch('https://api.spotify.com/v1/search?'+new URLSearchParams({q:name,type:'artist',limit:5}),{headers:{Authorization:'Bearer '+await spToken()}})}
+  if(!r.ok)throw new Error('search '+r.status);const d=await r.json();const m=spBest(name,(d.artists&&d.artists.items)||[]);return m?m.id:'';
+}
 const ON_SITE=/(^|\.)stell-r\.com$/.test(location.hostname)||/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&location.port!=='8765';
 const spIds=new Map();let spFor=-1;
 function csrf(){const el=document.querySelector('[name=csrfmiddlewaretoken]');if(el)return el.value;const m=document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);return m?decodeURIComponent(m[1]):''}
@@ -509,7 +537,16 @@ function spEmbed(i,id){
   c.append(f);box.append(c);
 }
 function loadPlayer(i){
-  spFor=i;if(!ON_SITE){spLink(i);return}
+  spFor=i;
+  if(!SPID){spReady.then(()=>{if(spFor===i&&SPID)loadPlayer(i)})}
+  if(SPID&&SPID.length===N&&SPID[i]){spEmbed(i,SPID[i]);return}
+  if(SPC&&SPC.clientId&&SPC.clientSecret){
+    if(spIds.has(i)){const id=spIds.get(i);id?spEmbed(i,id):spLink(i);return}
+    const box=$('#player');box.textContent='';const c=document.createElement('div');c.className='card';c.innerHTML='<div class="wait"></div>';box.append(c);
+    spLookup(names[i]).then(id=>{spIds.set(i,id);if(spFor===i)id?spEmbed(i,id):spLink(i)}).catch(()=>{if(spFor===i)spLink(i)});
+    return;
+  }
+  if(!ON_SITE){spLink(i);return}
   if(spIds.has(i)){const id=spIds.get(i);id?spEmbed(i,id):spLink(i);return}
   const box=$('#player');box.textContent='';const c=document.createElement('div');c.className='card';c.innerHTML='<div class="wait"></div>';box.append(c);
   const fd=new FormData();fd.append('artist_name',names[i]);
