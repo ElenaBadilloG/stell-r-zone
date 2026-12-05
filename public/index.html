@@ -65,10 +65,10 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 </style>
 <h1 id="logo" class="serif fade gone"><span class="grad">STELL-R</span></h1>
 <section id="hero" class="gone" aria-label="Welcome">
-  <h1 class="serif"><span class="h1a fade gone">Music is a universe.</span><em class="h1b grad fade gone">Go explore yours.</em></h1>
+  <h1 class="serif"><span class="h1a fade gone">Musicosphères abound.</span><em class="h1b grad fade gone">Go explore yours.</em></h1>
   <div class="rest fade gone">
     <div id="searchHome"></div>
-    <button id="today" type="button">or begin at today's star, <span id="todayName"></span> ↗</button>
+    <button id="today" type="button">...or begin at today's North star, <span id="todayName"></span> ↗</button>
     <p class="note" id="hnote"></p>
   </div>
 </section>
@@ -558,7 +558,7 @@ function renderPanel(){
   const nl=(fc.links||[]).length;$('#pdesc').prepend(Object.assign(document.createElement('span'),{className:'sw',title:ERA_LAB[ERA[i]],style:'background:'+eraCol(i,1)}));$('#pmeta').textContent=DEG[i]?fmt(DEG[i])+(DEG[i]===1?' connection':' connections')+(fc.shown.length>1?' · '+fmt(nl)+(nl===1?' link':' links')+' among the '+fc.shown.length+' in orbit':''):'';
   const via=$('#via');via.textContent='';
   if(fc.via&&fc.via.bridge!=null){via.append('Two steps away, through ');const b=document.createElement('button');b.type='button';b.textContent=names[fc.via.bridge];b.onclick=()=>setFocus(fc.via.bridge);via.append(b)}
-  else if(i===SEED&&trail.length<=1)via.textContent="Today's star";
+  else if(i===SEED&&trail.length<=1)via.textContent="";
   $('#alone').hidden=!!DEG[i];$('#ptitle').hidden=!DEG[i];$('#wander').hidden=!DEG[i];
   const ol=$('#plist');ol.textContent='';
   const lim=showAll?fc.list.length:Math.min(36,fc.list.length);
